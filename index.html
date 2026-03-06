@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IBIT-MARA 溢价率监控</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<style>
+:root {
+  --bg0: #0a0e17; --bg1: #111827; --bg2: #1a2235; --bg3: #1f2a40;
+  --border: #2a3650; --t1: #e8edf5; --t2: #8892a8; --t3: #5a6478;
+  --btc: #f7931a; --green: #00d395; --red: #ff4d6a; --blue: #4da3ff; --purple: #a78bfa;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:var(--bg0);color:var(--t1);line-height:1.6;min-height:100vh}
+.hdr{background:linear-gradient(135deg,#111827,#1a1a2e);border-bottom:1px solid var(--border);padding:16px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.hdr-title{font-size:22px;font-weight:700;background:linear-gradient(135deg,var(--btc),#ffd700);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hdr-sub{font-size:12px;color:var(--t3)}
+.hdr-right{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.btc-tag{background:rgba(247,147,26,.15);border:1px solid rgba(247,147,26,.3);border-radius:8px;padding:6px 14px;font-size:14px;font-weight:600;color:var(--btc)}
+.status-bar{font-size:11px;color:var(--t3);display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.dot-ok{background:var(--green)}.dot-err{background:var(--red)}.dot-load{background:var(--btc);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.main{padding:20px 24px;max-width:1440px;margin:0 auto}
+.alert{padding:10px 20px;border-radius:8px;margin-bottom:16px;font-size:13px;display:none}
+.alert.show{display:flex;align-items:center;gap:8px}
+.alert-hi{background:rgba(255,77,106,.1);border:1px solid rgba(255,77,106,.3);color:var(--red)}
+.alert-lo{background:rgba(0,211,149,.1);border:1px solid rgba(0,211,149,.3);color:var(--green)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:24px}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:18px 20px;transition:border-color .2s}
+.card:hover{border-color:rgba(247,147,26,.3)}
+.card-label{font-size:12px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.card-val{font-size:26px;font-weight:700;letter-spacing:-.5px}
+.card-sub{font-size:12px;color:var(--t2);margin-top:4px}
+.c-btc{color:var(--btc)}.c-blue{color:var(--blue)}.c-green{color:var(--green)}.c-red{color:var(--red)}.c-purple{color:var(--purple)}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:20px}
+@media(max-width:960px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.panel-hd{padding:14px 20px;border-bottom:1px solid var(--border);font-size:14px;font-weight:600}
+.panel-bd{padding:16px 20px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;padding:8px 10px;color:var(--t3);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}
+.tbl td{padding:8px 10px;border-bottom:1px solid rgba(42,54,80,.5);font-family:'SF Mono','Fira Code',monospace;font-size:13px}
+.tbl tr:hover td{background:rgba(247,147,26,.03)}
+.charts{display:flex;flex-direction:column;gap:20px}
+.chart-box{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px}
+.chart-title{font-size:14px;font-weight:600;margin-bottom:16px}
+.chart-wrap{position:relative;height:260px}
+.tabs{display:flex;border-bottom:1px solid var(--border)}
+.tab{flex:1;padding:10px 12px;text-align:center;font-size:13px;color:var(--t3);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s}
+.tab:hover{color:var(--t2)}.tab.active{color:var(--btc);border-bottom-color:var(--btc)}
+.tab-c{display:none}.tab-c.active{display:block}
+.inp{width:100%;padding:10px 12px;background:var(--bg1);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:14px;font-family:'SF Mono','Fira Code',monospace}
+.inp:focus{outline:none;border-color:var(--btc)}
+.fm-label{display:block;font-size:12px;color:var(--t3);margin-bottom:6px;text-transform:uppercase;letter-spacing:.3px}
+.fm-g{margin-bottom:14px}
+.fm-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.badge-g{background:rgba(0,211,149,.15);color:var(--green)}.badge-r{background:rgba(255,77,106,.15);color:var(--red)}
+.hedge-res{background:var(--bg1);border:1px solid var(--border);border-radius:10px;padding:16px;margin-top:12px}
+.hedge-f{font-family:'SF Mono','Fira Code',monospace;font-size:15px;text-align:center;padding:12px;color:var(--btc);font-weight:600}
+.hedge-e{font-size:12px;color:var(--t2);text-align:center;margin-top:6px}
+.hist-list{max-height:300px;overflow-y:auto}
+.hist-item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(42,54,80,.3);font-size:13px}
+.hist-item:last-child{border-bottom:none}
+.log{font-size:11px;color:var(--t3);margin-top:10px;max-height:80px;overflow-y:auto}
+.log-item{padding:2px 0;display:flex;gap:6px;align-items:center}
+.btn{padding:8px 16px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--t1);cursor:pointer;font-size:13px;transition:all .2s}
+.btn:hover{background:var(--bg3);border-color:var(--btc)}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--bg1)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+@media(max-width:768px){.hdr{padding:12px 16px}.main{padding:16px}.cards{grid-template-columns:repeat(2,1fr)}.card-val{font-size:20px}.fm-row{grid-template-columns:1fr}}
+@media(max-width:480px){.cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div>
+    <div class="hdr-title">IBIT / MARA 溢价率监控</div>
+    <div class="hdr-sub">BTC ETF vs 矿股 套利追踪器</div>
+  </div>
+  <div class="hdr-right">
+    <div class="btc-tag" id="btcTag">BTC $--,---</div>
+    <div class="status-bar"><span class="dot dot-load" id="statusDot"></span><span id="statusText">启动中...</span></div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="alert" id="alertBar"><span id="alertText"></span></div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="card-label">IBIT 每股含BTC</div>
+      <div class="card-val c-btc" id="vIbitBps">--</div>
+      <div class="card-sub" id="vIbitBpsSub">--</div>
+    </div>
+    <div class="card">
+      <div class="card-label">MARA 每股含BTC</div>
+      <div class="card-val c-blue" id="vMaraBps">--</div>
+      <div class="card-sub" id="vMaraBpsSub">--</div>
+    </div>
+    <div class="card">
+      <div class="card-label">MARA 溢价率</div>
+      <div class="card-val" id="vPremium">--</div>
+      <div class="card-sub" id="vPremiumSub">市值 / BTC净值</div>
+    </div>
+    <div class="card">
+      <div class="card-label">对冲比例</div>
+      <div class="card-val c-purple" id="vHedge">--</div>
+      <div class="card-sub" id="vHedgeSub">IBIT : MARA</div>
+    </div>
+    <div class="card">
+      <div class="card-label">IBIT 股价</div>
+      <div class="card-val c-btc" id="vIbitP">--</div>
+      <div class="card-sub" id="vIbitNav">NAV: --</div>
+    </div>
+    <div class="card">
+      <div class="card-label">MARA 股价</div>
+      <div class="card-val c-blue" id="vMaraP">--</div>
+      <div class="card-sub" id="vMaraNav">BTC净值/股: --</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div style="display:flex;flex-direction:column;gap:20px">
+
+      <div class="panel">
+        <div class="tabs" id="tabs">
+          <div class="tab active" onclick="switchTab('data')">数据源</div>
+          <div class="tab" onclick="switchTab('hedge')">对冲计算</div>
+          <div class="tab" onclick="switchTab('hist')">历史记录</div>
+        </div>
+
+        <div class="tab-c active" id="tab-data">
+          <div class="panel-bd">
+            <div class="fm-g"><div class="fm-label" style="color:var(--btc)">IBIT (贝莱德 BTC ETF)</div></div>
+            <div class="fm-row">
+              <div class="fm-g"><div class="fm-label">BTC 持仓</div><input class="inp" id="inIbitBtc" readonly></div>
+              <div class="fm-g"><div class="fm-label">流通股数</div><input class="inp" id="inIbitShares" readonly></div>
+            </div>
+            <div class="fm-g"><div class="fm-label">股价 ($)</div><input class="inp" id="inIbitPrice" readonly></div>
+
+            <div class="fm-g" style="margin-top:18px"><div class="fm-label" style="color:var(--blue)">MARA (Marathon Digital)</div></div>
+            <div class="fm-row">
+              <div class="fm-g"><div class="fm-label">BTC 持仓</div><input class="inp" id="inMaraBtc" readonly></div>
+              <div class="fm-g"><div class="fm-label">流通股数</div><input class="inp" id="inMaraShares" readonly></div>
+            </div>
+            <div class="fm-g"><div class="fm-label">股价 ($)</div><input class="inp" id="inMaraPrice" readonly></div>
+
+            <div class="fm-g" style="margin-top:18px"><div class="fm-label" style="color:var(--green)">BTC 价格 ($)</div><input class="inp" id="inBtcPrice" readonly></div>
+            <div class="log" id="fetchLog"></div>
+          </div>
+        </div>
+
+        <div class="tab-c" id="tab-hedge">
+          <div class="panel-bd">
+            <div class="fm-g"><div class="fm-label">对冲方向</div>
+              <select class="inp" id="hedgeDir">
+                <option value="long-mara">做多MARA + 做空IBIT (赌溢价收窄)</option>
+                <option value="long-ibit">做多IBIT + 做空MARA (赌溢价扩大)</option>
+              </select>
+            </div>
+            <div class="fm-g"><div class="fm-label">投资金额 ($)</div><input class="inp" id="hedgeAmt" value="100000" oninput="calcHedge()"></div>
+            <div class="hedge-res" id="hedgeRes" style="display:none">
+              <div class="hedge-f" id="hedgeFormula"></div>
+              <div class="hedge-e" id="hedgeExp"></div>
+              <table class="tbl" style="margin-top:12px"><thead><tr><th></th><th>IBIT</th><th>MARA</th></tr></thead><tbody id="hedgeTbl"></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-c" id="tab-hist">
+          <div class="panel-bd">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+              <span style="font-size:13px;color:var(--t2)">已保存快照 (<span id="histCount">0</span>)</span>
+              <button class="btn" style="font-size:11px;padding:4px 10px" onclick="clearHist()">清空</button>
+            </div>
+            <div class="hist-list" id="histList"><div style="color:var(--t3);font-size:13px;text-align:center;padding:20px 0">暂无数据</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">关键对比</div>
+        <div class="panel-bd" style="padding:0">
+          <table class="tbl">
+            <thead><tr><th>指标</th><th>IBIT</th><th>MARA</th></tr></thead>
+            <tbody>
+              <tr><td>每股含BTC</td><td id="cIbitBps">--</td><td id="cMaraBps">--</td></tr>
+              <tr><td>每股净值</td><td id="cIbitNav">--</td><td id="cMaraNav">--</td></tr>
+              <tr><td>股价</td><td id="cIbitP">--</td><td id="cMaraP">--</td></tr>
+              <tr><td>溢价率</td><td id="cIbitPrem">--</td><td id="cMaraPrem">--</td></tr>
+              <tr><td>BTC总量</td><td id="cIbitBtc">--</td><td id="cMaraBtc">--</td></tr>
+              <tr><td>总股数</td><td id="cIbitSh">--</td><td id="cMaraSh">--</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="chart-box">
+        <div class="chart-title">MARA 溢价率走势</div>
+        <div class="chart-wrap"><canvas id="chartPrem"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">每股含BTC对比</div>
+        <div class="chart-wrap"><canvas id="chartBps"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">对冲比例走势</div>
+        <div class="chart-wrap"><canvas id="chartHedge"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== 默认数据（作为兜底，实时数据会覆盖） ==========
+const DEFAULTS = {
+  btcPrice: 87000,
+  ibit: { btcHoldings: 573394, shares: 1363200000, stockPrice: 40.34 },
+  mara: { btcHoldings: 46376, shares: 303000000, stockPrice: 14.50 }
+};
+
+const PROXY = 'https://api.allorigins.win/get?url=';
+const REFRESH_MS = 5 * 60 * 1000; // 5分钟自动刷新
+
+// ========== 状态 ==========
+const S = {
+  btc: DEFAULTS.btcPrice,
+  ibit: { ...DEFAULTS.ibit, bps: null },
+  mara: { ...DEFAULTS.mara, bps: null },
+  prem: null, hedge: null,
+  history: []
+};
+
+// ========== 启动 ==========
+document.addEventListener('DOMContentLoaded', async () => {
+  loadStorage();
+  calc(); // 先用默认/缓存数据立即显示
+  initCharts();
+  await fetchAll(); // 然后拉取实时数据覆盖
+  setInterval(fetchAll, REFRESH_MS);
+});
+
+// ========== 日志 ==========
+function log(src, ok, msg) {
+  const el = document.getElementById('fetchLog');
+  const cls = ok === true ? 'dot-ok' : ok === false ? 'dot-err' : 'dot-load';
+  const div = document.createElement('div');
+  div.className = 'log-item';
+  div.innerHTML = `<span class="dot ${cls}"></span>${src}: ${msg}`;
+  el.prepend(div);
+  while (el.children.length > 8) el.removeChild(el.lastChild);
+}
+
+function setStatus(ok, msg) {
+  document.getElementById('statusDot').className = 'dot ' + (ok === true ? 'dot-ok' : ok === false ? 'dot-err' : 'dot-load');
+  document.getElementById('statusText').textContent = msg;
+}
+
+// ========== 数据获取 ==========
+async function fetchAll() {
+  setStatus(null, '正在刷新...');
+  const t0 = Date.now();
+  document.getElementById('fetchLog').innerHTML = '';
+
+  const res = await Promise.allSettled([
+    getBtcPrice(),
+    getIbitData(),
+    getStockPrices(),
+    getMaraBtc()
+  ]);
+
+  const ok = res.filter(r => r.status === 'fulfilled' && r.value).length;
+  const ms = Date.now() - t0;
+  setStatus(ok > 0, `${ok}/4 源成功 · ${new Date().toLocaleTimeString('zh-CN')} · 下次刷新 5分钟`);
+
+  calc();
+  autoSnap();
+}
+
+async function getBtcPrice() {
+  try {
+    log('CoinGecko', null, '获取BTC价格...');
+    const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd');
+    const d = await r.json();
+    if (d.bitcoin?.usd) {
+      S.btc = d.bitcoin.usd;
+      log('CoinGecko', true, `BTC = $${fmt(S.btc, 0)}`);
+      return true;
+    }
+  } catch(e) {}
+  log('CoinGecko', false, '获取失败，使用缓存');
+  return false;
+}
+
+async function getIbitData() {
+  try {
+    log('贝莱德', null, '获取IBIT持仓...');
+    const csvUrl = 'https://www.blackrock.com/us/individual/products/333011/fund/1464253357814.ajax?fileType=csv&fileName=IBIT_holdings&dataType=fund';
+    const r = await fetch(PROXY + encodeURIComponent(csvUrl));
+    const w = await r.json();
+    const csv = w.contents || '';
+
+    // 解析BTC持仓量
+    for (const line of csv.split('\n')) {
+      if (line.includes('BTC') && /bitcoin/i.test(line)) {
+        // 找形如 777130.07260 或 573,394 的数字
+        const nums = line.match(/[\d,]+\.?\d*/g);
+        if (nums) {
+          for (const n of nums) {
+            const v = parseFloat(n.replace(/,/g, ''));
+            if (v > 10000 && v < 5000000) { S.ibit.btcHoldings = v; break; }
+          }
+        }
+      }
+    }
+
+    // 尝试获取流通股数
+    try {
+      const pageUrl = 'https://www.blackrock.com/us/individual/products/333011/ishares-bitcoin-trust';
+      const r2 = await fetch(PROXY + encodeURIComponent(pageUrl));
+      const w2 = await r2.json();
+      const html = w2.contents || '';
+      const m = html.match(/Shares\s*Outstanding[\s\S]*?([\d,]{8,})/i);
+      if (m) S.ibit.shares = parseFloat(m[1].replace(/,/g, ''));
+    } catch(e) {}
+
+    if (S.ibit.btcHoldings > 10000) {
+      log('贝莱德', true, `IBIT持有 ${fmt(S.ibit.btcHoldings, 0)} BTC`);
+      return true;
+    }
+  } catch(e) {}
+  log('贝莱德', false, `获取失败，使用缓存 ${fmt(S.ibit.btcHoldings, 0)} BTC`);
+  return false;
+}
+
+async function getStockPrices() {
+  try {
+    log('Yahoo', null, '获取股价...');
+    const [r1, r2] = await Promise.allSettled([yahooPrice('IBIT'), yahooPrice('MARA')]);
+    let ok = false;
+    if (r1.status === 'fulfilled' && r1.value) { S.ibit.stockPrice = r1.value; ok = true; }
+    if (r2.status === 'fulfilled' && r2.value) { S.mara.stockPrice = r2.value; ok = true; }
+    if (ok) {
+      log('Yahoo', true, `IBIT=$${S.ibit.stockPrice?.toFixed(2)} MARA=$${S.mara.stockPrice?.toFixed(2)}`);
+      return true;
+    }
+  } catch(e) {}
+  log('Yahoo', false, '获取失败，使用缓存');
+  return false;
+}
+
+async function yahooPrice(tk) {
+  const u = `https://query1.finance.yahoo.com/v8/finance/chart/${tk}?interval=1d&range=5d`;
+  const r = await fetch(PROXY + encodeURIComponent(u));
+  const w = await r.json();
+  const d = JSON.parse(w.contents);
+  const res = d?.chart?.result?.[0];
+  if (!res) return null;
+  const cls = res.indicators?.quote?.[0]?.close;
+  if (cls) for (let i = cls.length-1; i >= 0; i--) if (cls[i] != null) return cls[i];
+  return res.meta?.previousClose || res.meta?.regularMarketPrice || null;
+}
+
+async function getMaraBtc() {
+  try {
+    log('BitcoinTreasuries', null, '获取MARA持仓...');
+    const r = await fetch(PROXY + encodeURIComponent('https://bitcointreasuries.net/'));
+    const w = await r.json();
+    const html = w.contents || '';
+    const idx = html.indexOf('MARA');
+    if (idx > -1) {
+      const chunk = html.substring(idx, idx + 3000);
+      const nums = chunk.match(/>([\d,]{4,7})</g);
+      if (nums) for (const n of nums) {
+        const v = parseFloat(n.replace(/[>,]/g, ''));
+        if (v > 10000 && v < 500000) { S.mara.btcHoldings = v; break; }
+      }
+    }
+    if (S.mara.btcHoldings > 10000) {
+      log('BitcoinTreasuries', true, `MARA持有 ${fmt(S.mara.btcHoldings, 0)} BTC`);
+      return true;
+    }
+  } catch(e) {}
+  log('BitcoinTreasuries', false, `获取失败，使用缓存 ${fmt(S.mara.btcHoldings, 0)} BTC`);
+  return false;
+}
+
+// ========== 计算 ==========
+function calc() {
+  S.ibit.bps = S.ibit.btcHoldings / S.ibit.shares;
+  S.mara.bps = S.mara.btcHoldings / S.mara.shares;
+  S.prem = (S.mara.stockPrice * S.mara.shares) / (S.mara.btcHoldings * S.btc);
+  S.hedge = S.mara.bps / S.ibit.bps;
+
+  updateUI();
+  saveStorage();
+}
+
+// ========== UI ==========
+function updateUI() {
+  const bp = S.btc;
+  document.getElementById('btcTag').textContent = `BTC $${fmt(bp, 0)}`;
+  document.getElementById('inBtcPrice').value = '$' + fmt(bp, 0);
+  document.getElementById('inIbitBtc').value = fmt(S.ibit.btcHoldings, 0);
+  document.getElementById('inIbitShares').value = fmt(S.ibit.shares, 0);
+  document.getElementById('inIbitPrice').value = '$' + S.ibit.stockPrice?.toFixed(2);
+  document.getElementById('inMaraBtc').value = fmt(S.mara.btcHoldings, 0);
+  document.getElementById('inMaraShares').value = fmt(S.mara.shares, 0);
+  document.getElementById('inMaraPrice').value = '$' + S.mara.stockPrice?.toFixed(2);
+
+  // 指标卡
+  const ib = S.ibit.bps, mb = S.mara.bps;
+  el('vIbitBps').textContent = ib.toFixed(8);
+  el('vIbitBpsSub').textContent = `1股 = ${ib.toFixed(6)} BTC = $${(ib*bp).toFixed(2)}`;
+  el('vMaraBps').textContent = mb.toFixed(8);
+  el('vMaraBpsSub').textContent = `1股 = ${mb.toFixed(6)} BTC = $${(mb*bp).toFixed(2)}`;
+
+  const p = S.prem;
+  el('vPremium').textContent = p.toFixed(3) + 'x';
+  el('vPremium').className = 'card-val ' + (p > 1.5 ? 'c-red' : p < 1.0 ? 'c-green' : 'c-btc');
+  const pct = ((p-1)*100).toFixed(1);
+  el('vPremiumSub').textContent = `${pct>0?'+':''}${pct}% 相对BTC净值`;
+
+  const sr = simplify(S.hedge);
+  el('vHedge').textContent = `${sr[0]} : ${sr[1]}`;
+  el('vHedgeSub').textContent = `${sr[0]}股IBIT ≈ ${sr[1]}股MARA (等BTC敞口)`;
+
+  el('vIbitP').textContent = '$' + fmt(S.ibit.stockPrice);
+  el('vMaraP').textContent = '$' + fmt(S.mara.stockPrice);
+  el('vIbitNav').textContent = `NAV: $${(ib*bp).toFixed(2)}`;
+  el('vMaraNav').textContent = `BTC净值/股: $${(mb*bp).toFixed(2)}`;
+
+  // 对比表
+  el('cIbitBps').textContent = ib.toFixed(6);
+  el('cMaraBps').textContent = mb.toFixed(6);
+  el('cIbitNav').textContent = '$' + (ib*bp).toFixed(2);
+  el('cMaraNav').textContent = '$' + (mb*bp).toFixed(2);
+  el('cIbitP').textContent = '$' + fmt(S.ibit.stockPrice);
+  el('cMaraP').textContent = '$' + fmt(S.mara.stockPrice);
+  el('cIbitPrem').textContent = (S.ibit.stockPrice / (ib*bp)).toFixed(3) + 'x';
+  el('cMaraPrem').textContent = p.toFixed(3) + 'x';
+  el('cIbitBtc').textContent = fmt(S.ibit.btcHoldings, 0);
+  el('cMaraBtc').textContent = fmt(S.mara.btcHoldings, 0);
+  el('cIbitSh').textContent = fmt(S.ibit.shares, 0);
+  el('cMaraSh').textContent = fmt(S.mara.shares, 0);
+
+  // 警报
+  const bar = el('alertBar');
+  if (p > 2.0) {
+    bar.className = 'alert alert-hi show';
+    el('alertText').textContent = `MARA溢价率 ${p.toFixed(2)}x (高于净值${pct}%) — 高溢价，潜在做空机会`;
+  } else if (p < 1.0) {
+    bar.className = 'alert alert-lo show';
+    el('alertText').textContent = `MARA低于BTC净值 (${p.toFixed(2)}x) — 折价，潜在做多机会`;
+  } else {
+    bar.className = 'alert';
+  }
+
+  // 自动计算对冲
+  calcHedge();
+  updateCharts();
+}
+
+// ========== 对冲 ==========
+function calcHedge() {
+  if (!S.hedge || !S.ibit.stockPrice || !S.mara.stockPrice) return;
+  const amt = parseFloat((el('hedgeAmt').value||'').replace(/[,\s]/g,'')) || 100000;
+  const dir = el('hedgeDir').value;
+  const sr = simplify(S.hedge);
+
+  const half = amt / 2;
+  const iCnt = Math.floor(half / S.ibit.stockPrice);
+  const mCnt = Math.round((iCnt * S.ibit.bps) / S.mara.bps);
+
+  el('hedgeRes').style.display = 'block';
+  el('hedgeFormula').textContent = `${sr[0]}股 IBIT ≈ ${sr[1]}股 MARA`;
+  el('hedgeExp').textContent = dir === 'long-mara' ? '做多MARA + 做空IBIT：赌溢价收窄' : '做多IBIT + 做空MARA：赌溢价扩大';
+  el('hedgeTbl').innerHTML = `
+    <tr><td>股数</td><td>${fmt(iCnt,0)}</td><td>${fmt(mCnt,0)}</td></tr>
+    <tr><td>成本</td><td>$${fmt(iCnt*S.ibit.stockPrice,0)}</td><td>$${fmt(mCnt*S.mara.stockPrice,0)}</td></tr>
+    <tr><td>BTC敞口</td><td>${(iCnt*S.ibit.bps).toFixed(4)}</td><td>${(mCnt*S.mara.bps).toFixed(4)}</td></tr>
+    <tr><td>方向</td>
+      <td>${dir==='long-ibit'?'<span class="badge badge-g">做多</span>':'<span class="badge badge-r">做空</span>'}</td>
+      <td>${dir==='long-mara'?'<span class="badge badge-g">做多</span>':'<span class="badge badge-r">做空</span>'}</td></tr>`;
+}
+
+// ========== 快照 ==========
+function autoSnap() {
+  const last = S.history[S.history.length - 1];
+  if (last && Date.now() - new Date(last.t).getTime() < 3600000) return;
+  snap();
+}
+
+function snap() {
+  S.history.push({
+    t: new Date().toISOString(), btc: S.btc,
+    ip: S.ibit.stockPrice, mp: S.mara.stockPrice,
+    ib: S.ibit.bps, mb: S.mara.bps,
+    prem: S.prem, hedge: S.hedge,
+    ibtc: S.ibit.btcHoldings, ish: S.ibit.shares,
+    mbtc: S.mara.btcHoldings, msh: S.mara.shares
+  });
+  saveStorage();
+  renderHist();
+}
+
+function renderHist() {
+  const list = el('histList');
+  el('histCount').textContent = S.history.length;
+  if (!S.history.length) { list.innerHTML = '<div style="color:var(--t3);font-size:13px;text-align:center;padding:20px 0">暂无数据</div>'; return; }
+  list.innerHTML = S.history.slice().reverse().map(h => {
+    const d = new Date(h.t);
+    const ds = d.toLocaleDateString('zh-CN') + ' ' + d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+    const c = h.prem > 1.5 ? 'var(--red)' : h.prem < 1.0 ? 'var(--green)' : 'var(--btc)';
+    return `<div class="hist-item"><span style="color:var(--t2)">${ds}</span><span style="font-family:monospace;font-weight:600"><span style="color:${c}">${h.prem.toFixed(3)}x</span> <span style="color:var(--t3)">BTC $${fmt(h.btc,0)}</span></span></div>`;
+  }).join('');
+}
+
+function clearHist() {
+  if (!confirm('确定清空所有历史？')) return;
+  S.history = [];
+  saveStorage(); renderHist(); updateCharts();
+}
+
+// ========== 图表 ==========
+let chPrem, chBps, chHedge;
+
+function initCharts() {
+  const base = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { labels: { color: '#8892a8', font: { size: 11 } } },
+      tooltip: { backgroundColor: '#1a2235', borderColor: '#2a3650', borderWidth: 1, titleColor: '#e8edf5', bodyColor: '#8892a8', padding: 10 }
+    },
+    scales: {
+      x: { type: 'time', time: { tooltipFormat: 'yyyy-MM-dd HH:mm' }, grid: { color: 'rgba(42,54,80,.5)' }, ticks: { color: '#5a6478', font: { size: 10 } } },
+      y: { grid: { color: 'rgba(42,54,80,.5)' }, ticks: { color: '#5a6478', font: { size: 10 } } }
+    }
+  };
+
+  chPrem = new Chart(el('chartPrem'), {
+    type: 'line',
+    data: { datasets: [{ label: 'MARA溢价率(x)', data: [], borderColor: '#f7931a', backgroundColor: 'rgba(247,147,26,.1)', fill: true, tension: .3, pointRadius: 5, pointBackgroundColor: '#f7931a', pointHoverRadius: 7 }] },
+    options: base
+  });
+
+  chBps = new Chart(el('chartBps'), {
+    type: 'line',
+    data: { datasets: [
+      { label: 'IBIT BTC/股', data: [], borderColor: '#f7931a', tension: .3, pointRadius: 4, yAxisID: 'y' },
+      { label: 'MARA BTC/股', data: [], borderColor: '#4da3ff', tension: .3, pointRadius: 4, yAxisID: 'y1' }
+    ] },
+    options: { ...base, scales: { ...base.scales,
+      y: { ...base.scales.y, position: 'left', title: { display: true, text: 'IBIT', color: '#f7931a' } },
+      y1: { grid: { drawOnChartArea: false }, position: 'right', ticks: { color: '#4da3ff', font: { size: 10 } }, title: { display: true, text: 'MARA', color: '#4da3ff' } }
+    }}
+  });
+
+  chHedge = new Chart(el('chartHedge'), {
+    type: 'line',
+    data: { datasets: [{ label: '对冲比例', data: [], borderColor: '#a78bfa', backgroundColor: 'rgba(167,139,250,.1)', fill: true, tension: .3, pointRadius: 5, pointBackgroundColor: '#a78bfa', pointHoverRadius: 7 }] },
+    options: base
+  });
+
+  updateCharts();
+}
+
+function updateCharts() {
+  if (!chPrem) return;
+
+  // 历史 + 当前实时点
+  const pts = S.history.map(h => ({ x: new Date(h.t), prem: h.prem, ib: h.ib, mb: h.mb, hedge: h.hedge }));
+
+  // 追加当前数据点
+  if (S.prem != null) {
+    const now = new Date();
+    const last = pts[pts.length - 1];
+    if (!last || now - last.x > 30000) {
+      pts.push({ x: now, prem: S.prem, ib: S.ibit.bps, mb: S.mara.bps, hedge: S.hedge });
+    }
+  }
+
+  if (!pts.length) return;
+
+  chPrem.data.datasets[0].data = pts.map(p => ({ x: p.x, y: p.prem }));
+  chPrem.update('none');
+
+  chBps.data.datasets[0].data = pts.filter(p => p.ib).map(p => ({ x: p.x, y: p.ib }));
+  chBps.data.datasets[1].data = pts.filter(p => p.mb).map(p => ({ x: p.x, y: p.mb }));
+  chBps.update('none');
+
+  chHedge.data.datasets[0].data = pts.filter(p => p.hedge).map(p => ({ x: p.x, y: p.hedge }));
+  chHedge.update('none');
+}
+
+// ========== Tab ==========
+function switchTab(name) {
+  document.querySelectorAll('#tabs .tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-c').forEach(t => t.classList.remove('active'));
+  const map = { data: 0, hedge: 1, hist: 2 };
+  document.querySelectorAll('#tabs .tab')[map[name]].classList.add('active');
+  el('tab-' + name).classList.add('active');
+  if (name === 'hist') renderHist();
+  if (name === 'hedge') calcHedge();
+}
+
+// ========== 存储 ==========
+function saveStorage() {
+  localStorage.setItem('cem', JSON.stringify({
+    ibit: { btcHoldings: S.ibit.btcHoldings, shares: S.ibit.shares, stockPrice: S.ibit.stockPrice },
+    mara: { btcHoldings: S.mara.btcHoldings, shares: S.mara.shares, stockPrice: S.mara.stockPrice },
+    btc: S.btc, history: S.history
+  }));
+}
+
+function loadStorage() {
+  try {
+    const d = JSON.parse(localStorage.getItem('cem'));
+    if (!d) return;
+    if (d.btc) S.btc = d.btc;
+    if (d.ibit) { S.ibit = { ...S.ibit, ...d.ibit }; }
+    if (d.mara) { S.mara = { ...S.mara, ...d.mara }; }
+    if (d.history) S.history = d.history;
+  } catch(e) {}
+}
+
+// ========== 工具 ==========
+function el(id) { return document.getElementById(id); }
+function fmt(n, dec) {
+  if (n == null) return '--';
+  if (dec === undefined) dec = n >= 1000 ? 2 : n >= 1 ? 2 : 6;
+  return n.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+function simplify(ratio) {
+  let bA=1,bB=1,bE=Infinity;
+  for (let b=1;b<=100;b++) {
+    const a=Math.round(ratio*b);
+    if (a<1||a>100) continue;
+    const e=Math.abs(a/b-ratio);
+    if (e<bE){bE=e;bA=a;bB=b;}
+    if (e<.001) break;
+  }
+  const g=gcd(bA,bB);
+  return [bA/g,bB/g];
+}
+function gcd(a,b){a=Math.abs(Math.round(a));b=Math.abs(Math.round(b));while(b){[a,b]=[b,a%b]}return a}
+</script>
+</body>
+</html>

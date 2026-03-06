@@ -1,0 +1,13 @@
+{
+  "name": "crypto-etf-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.21.0",
+    "ws": "^8.19.0"
+  }
+}
